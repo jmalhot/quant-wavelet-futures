@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment & secrets (never commit keys or credentials)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+secrets/
+credentials.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

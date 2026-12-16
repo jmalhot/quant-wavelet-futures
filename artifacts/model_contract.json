@@ -1,0 +1,113 @@
+{
+  "model_file": "futures_wavelet_lgbm.onnx",
+  "onnx_opset": 15,
+  "input_tensor": {
+    "name": "features",
+    "dtype": "float32",
+    "shape": [
+      "batch_size",
+      36
+    ]
+  },
+  "output_tensors": {
+    "label_tensor_name": "label",
+    "probabilities_tensor_name": "probabilities",
+    "probabilities_shape": [
+      "batch_size",
+      2
+    ],
+    "class_index_mapping": {
+      "0": "short_or_down (-1)",
+      "1": "long_or_up (+1)"
+    },
+    "zipmap_disabled": true
+  },
+  "feature_order": [
+    "wav_denoised_slope_1",
+    "wav_denoised_slope_3",
+    "wav_denoised_curvature",
+    "wav_residual_z",
+    "wav_energy_d1",
+    "wav_energy_d2",
+    "wav_energy_d3",
+    "wav_energy_d4",
+    "wav_energy_a4",
+    "wav_low_to_high_energy",
+    "wav_shannon_entropy",
+    "wav_noise_to_vol_ratio",
+    "cwt_dominant_scale_norm",
+    "cwt_low_to_high_power",
+    "ret_1_volnorm",
+    "ret_3_volnorm",
+    "ret_5_volnorm",
+    "ret_10_volnorm",
+    "ret_20_volnorm",
+    "rsi_14_centered",
+    "macd_hist_z",
+    "bb_pct_b",
+    "atr_pct_14",
+    "parkinson_vol_20",
+    "vol_ratio_5_20",
+    "rel_volume_z_20",
+    "donchian_pos_20",
+    "donchian_pos_60",
+    "dist_to_res_20_atr",
+    "dist_to_sup_20_atr",
+    "dist_to_vwap_20_atr",
+    "vol_regime_pct_60",
+    "variance_ratio_5_20",
+    "trend_strength_adx_proxy",
+    "dow_sin",
+    "dow_cos"
+  ],
+  "feature_clipping": {
+    "min": -15.0,
+    "max": 15.0
+  },
+  "wavelet_preprocessing": {
+    "wavelet": "sym4",
+    "level": 4,
+    "window_size": 128,
+    "mode": "symmetric",
+    "threshold_rule": "bayes",
+    "threshold_mode": "soft",
+    "cwt_wavelet": "cmor1.5-1.0",
+    "cwt_scales": [
+      2,
+      4,
+      8,
+      12,
+      16,
+      24,
+      32
+    ],
+    "precision_guidance": "Compute DWT/IDWT in IEEE-754 double (float64); cast final normalized feature vector to float32 before ONNX inference."
+  },
+  "confluence_weights": {
+    "weight_ml": 0.5,
+    "weight_wavelet": 0.2,
+    "weight_technical": 0.15,
+    "weight_sr": 0.15,
+    "long_entry_threshold": 0.1,
+    "short_entry_threshold": -0.28,
+    "max_entropy_gate": 0.96,
+    "point_value_usd": 50.0,
+    "tick_size": 0.25,
+    "slippage_ticks": 1.0,
+    "commission_per_side_usd": 2.25
+  },
+  "verification": {
+    "onnx_path": "artifacts/futures_wavelet_lgbm.onnx",
+    "opset_version": 15,
+    "n_features": 36,
+    "n_samples_verified": 1369,
+    "max_abs_prob_diff": 8.823550246006562e-08,
+    "mean_abs_prob_diff": 2.0032971309915865e-08,
+    "label_agreement_pct": 100.0,
+    "latency_median_us": 6.958,
+    "latency_p95_us": 8.087199999999996,
+    "latency_p99_us": 15.98008999999998,
+    "parity_tolerance": 1e-05,
+    "passed": true
+  }
+}

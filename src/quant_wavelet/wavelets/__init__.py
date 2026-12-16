@@ -1,0 +1,61 @@
+"""Wavelet signal processing: DWT, SWT/MODWT, CWT, MRA, causal denoising, and IDWT verification."""
+
+from quant_wavelet.wavelets.denoising import (
+    FamilyBenchmarkRow,
+    benchmark_wavelet_families,
+    causal_rolling_wavelet_denoise,
+    compute_threshold,
+    denoise_window,
+    estimate_noise_sigma,
+    non_causal_wavelet_denoise,
+    swt_denoise_window,
+)
+from quant_wavelet.wavelets.transforms import (
+    CWTResult,
+    DWTResult,
+    MRAResult,
+    SWTResult,
+    cwt_scalogram,
+    dwt_decompose,
+    idwt_reconstruct,
+    iswt_reconstruct,
+    mra_decompose,
+    shannon_wavelet_entropy,
+    swt_decompose,
+    wavelet_energy_distribution,
+)
+from quant_wavelet.wavelets.verification import (
+    RoundTripAuditRow,
+    format_idwt_markdown_report,
+    run_full_idwt_integrity_suite,
+    verify_idwt_roundtrip,
+    verify_iswt_roundtrip,
+)
+
+__all__ = [
+    "CWTResult",
+    "DWTResult",
+    "FamilyBenchmarkRow",
+    "MRAResult",
+    "RoundTripAuditRow",
+    "SWTResult",
+    "benchmark_wavelet_families",
+    "causal_rolling_wavelet_denoise",
+    "compute_threshold",
+    "cwt_scalogram",
+    "denoise_window",
+    "dwt_decompose",
+    "estimate_noise_sigma",
+    "format_idwt_markdown_report",
+    "idwt_reconstruct",
+    "iswt_reconstruct",
+    "mra_decompose",
+    "non_causal_wavelet_denoise",
+    "run_full_idwt_integrity_suite",
+    "shannon_wavelet_entropy",
+    "swt_decompose",
+    "swt_denoise_window",
+    "verify_idwt_roundtrip",
+    "verify_iswt_roundtrip",
+    "wavelet_energy_distribution",
+]
