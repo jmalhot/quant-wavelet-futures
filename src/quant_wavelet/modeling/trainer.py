@@ -52,16 +52,16 @@ def make_regularized_lgbm(random_seed: int = 42) -> lgb.LGBMClassifier:
     """Conservative, shallow-tree LightGBM configured for calibrated probabilities on financial time series."""
     return lgb.LGBMClassifier(
         objective="binary",
-        n_estimators=120,
+        n_estimators=80,
         learning_rate=0.03,
-        num_leaves=9,
+        num_leaves=6,
         max_depth=3,
-        min_child_samples=40,
+        min_child_samples=50,
         subsample=0.80,
         subsample_freq=1,
-        colsample_bytree=0.75,
-        reg_alpha=1.5,
-        reg_lambda=8.0,
+        colsample_bytree=0.70,
+        reg_alpha=2.0,
+        reg_lambda=15.0,
         random_state=random_seed,
         n_jobs=1,
         verbosity=-1,
@@ -108,19 +108,35 @@ def prepare_modeling_dataset(
     barriers: pd.DataFrame,
     full_index: pd.DatetimeIndex,
     feature_cols: list[str] | None = None,
+    use_meta_labeling: bool = True,
 ) -> tuple[pd.DataFrame, pd.Series, pd.Series, pd.Series, pd.Series]:
-    """Align clean finite features, non-neutral Triple Barrier labels, ``t1``, and uniqueness weights."""
+    """Align clean finite features, Triple Barrier / Meta-Label targets, ``t1``, and uniqueness weights.
+
+    When ``use_meta_labeling=True`` (default, per López de Prado Ch. 3), decouples directional
+    side from bet sizing/filtering:
+    - Primary side: ``-sign(wav_residual_z)`` (mean-reversion toward causal SWT fair value)
+    - Meta-label: ``1`` if ``primary_side * barrier_return > 0``, else ``0``.
+    """
     cols = feature_cols or list(features.columns)
     X_clean = features[cols].dropna()
-    valid_barriers = barriers[barriers["label"] != 0].copy()
-    common_idx = X_clean.index.intersection(valid_barriers.index)
 
-    X = X_clean.loc[common_idx].astype(np.float32)
-    y_bin = (valid_barriers.loc[common_idx, "label"] > 0).astype(int)
-    t1 = valid_barriers.loc[common_idx, "t1"]
-    realized_ret = valid_barriers.loc[common_idx, "realized_ret"].astype(np.float64)
+    if use_meta_labeling:
+        primary_side = (-np.sign(features["wav_residual_z"])).fillna(0.0)
+        meta_df = apply_meta_labeling(barriers, primary_side)
+        common_idx = X_clean.index.intersection(meta_df.index)
+        X = X_clean.loc[common_idx].astype(np.float32)
+        y_bin = meta_df.loc[common_idx, "meta_label"].astype(int)
+        t1 = meta_df.loc[common_idx, "t1"]
+        realized_ret = meta_df.loc[common_idx, "side_realized_ret"].astype(np.float64)
+    else:
+        valid_barriers = barriers[barriers["label"] != 0].copy()
+        common_idx = X_clean.index.intersection(valid_barriers.index)
+        X = X_clean.loc[common_idx].astype(np.float32)
+        y_bin = (valid_barriers.loc[common_idx, "label"] > 0).astype(int)
+        t1 = valid_barriers.loc[common_idx, "t1"]
+        realized_ret = valid_barriers.loc[common_idx, "realized_ret"].astype(np.float64)
+
     sample_weights = compute_sample_uniqueness(full_index, t1)
-
     return X, y_bin, t1, realized_ret, sample_weights
 
 
@@ -299,16 +315,16 @@ def run_model_comparison(
     r_arr = realized_ret.to_numpy(dtype=np.float64)
 
     builders = {
-        "LightGBM (Primary)": lambda seed: make_regularized_lgbm(seed),
+        "LightGBM (Primary Meta-Model)": lambda seed: make_regularized_lgbm(seed),
         "XGBoost (Benchmark)": lambda seed: xgb.XGBClassifier(
-            n_estimators=140,
+            n_estimators=80,
             learning_rate=0.03,
             max_depth=3,
-            min_child_weight=25,
+            min_child_weight=35,
             subsample=0.80,
-            colsample_bytree=0.75,
-            reg_alpha=1.0,
-            reg_lambda=5.0,
+            colsample_bytree=0.70,
+            reg_alpha=2.0,
+            reg_lambda=15.0,
             eval_metric="logloss",
             random_state=seed,
             n_jobs=1,
@@ -316,7 +332,7 @@ def run_model_comparison(
         "LogisticRegression (L2 Baseline)": lambda seed: Pipeline(
             [
                 ("scaler", StandardScaler()),
-                ("clf", LogisticRegression(max_iter=1000, class_weight="balanced")),
+                ("clf", LogisticRegression(max_iter=1000)),
             ]
         ),
     }
@@ -364,9 +380,9 @@ def run_feature_ablation(
 ) -> list[ModelComparisonRow]:
     """Ablate Wavelet-only vs Technical+S/R-only vs Full Combined features on Walk-Forward OOS."""
     subsets: list[tuple[str, tuple[str, ...]]] = [
-        ("Wavelet-Only Features (14)", ("wavelet",)),
-        ("Technical + S/R Only (17)", ("technical", "sr")),
-        ("Full Combined: Wavelet + Tech + S/R + Regime (36)", ("wavelet", "technical", "sr", "regime")),
+        ("Wavelet-Only Features (12)", ("wavelet",)),
+        ("Technical + S/R + Regime Only (10)", ("technical", "sr", "regime")),
+        ("Full Combined: Wavelet + Tech + S/R + Regime (22)", ("wavelet", "technical", "sr", "regime")),
     ]
     rows: list[ModelComparisonRow] = []
     for label, grps in subsets:
@@ -388,24 +404,11 @@ def run_meta_labeling_validation(
     val_cfg: ValidationConfig,
     random_seed: int = 42,
 ) -> ModelComparisonRow:
-    """Validate a López de Prado Meta-Labeling classifier over a wavelet trend primary signal.
-
-    Primary signal: sign of causal denoised wavelet trend slope (``wav_denoised_slope_3``).
-    Meta-model: predicts ``P(primary signal is profitable)`` to filter false trades.
-    """
-    primary_side = np.sign(features["wav_denoised_slope_3"]).fillna(0.0)
-    meta_df = apply_meta_labeling(barriers, primary_side)
-
+    """Validate a López de Prado Meta-Labeling classifier over the causal SWT pullback primary signal."""
     cols = get_ordered_feature_names()
-    X_clean = features[cols].dropna()
-    common = X_clean.index.intersection(meta_df.index)
-
-    X = X_clean.loc[common].astype(np.float32)
-    y_meta = meta_df.loc[common, "meta_label"].astype(int)
-    t1 = meta_df.loc[common, "t1"]
-    side_ret = meta_df.loc[common, "side_realized_ret"].astype(np.float64)
-    sw = compute_sample_uniqueness(full_index, t1)
-
+    X, y_meta, t1, side_ret, sw = prepare_modeling_dataset(
+        features, barriers, full_index, feature_cols=cols, use_meta_labeling=True
+    )
     wf = run_walk_forward_lgbm(
         X,
         y_meta,
@@ -414,7 +417,7 @@ def run_meta_labeling_validation(
         sw,
         val_cfg=val_cfg,
         random_seed=random_seed,
-        model_name="Meta-Labeling Filter (Wavelet Primary Side)",
+        model_name="Meta-Labeling Filter (Wavelet Pullback Side)",
     )
     return wf.summary
 

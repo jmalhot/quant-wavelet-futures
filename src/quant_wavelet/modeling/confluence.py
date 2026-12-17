@@ -47,31 +47,32 @@ def compute_confluence_signals(
     features: pd.DataFrame,
     cfg: ConfluenceConfig | None = None,
 ) -> pd.DataFrame:
-    """Compute pillar sub-scores, wavelet entropy gate, and discrete position target ``{-1, 0, +1}``."""
+    """Compute Meta-Labeled Confluence pillar scores, entropy gate, and position target ``{-1, 0, +1}``."""
     c = cfg or ConfluenceConfig()
     feat = features.reindex(oos_predictions.index)
 
-    # 1) ML pillar: maps calibrated probability [0, 1] -> [-1, +1]
-    s_ml = 2.0 * oos_predictions["prob_long"].to_numpy(dtype=np.float64) - 1.0
+    # Primary wavelet fair-value pullback side: +1 when price dips below causal SWT curve, -1 above
+    wav_res = feat["wav_residual_z"].to_numpy(dtype=np.float64)
+    primary_side = -np.sign(wav_res)
 
-    # 2) Wavelet pillar: ES=F swing pullback toward denoised SWT fair value reinforced by
-    #    macro A4/D4 energy dominance (buy negative denoised residual when trend energy holds)
-    wav_raw = -0.60 * feat["wav_residual_z"].to_numpy(dtype=np.float64) + 0.35 * feat[
-        "wav_low_to_high_energy"
-    ].to_numpy(dtype=np.float64)
+    # 1) ML Meta-Labeling pillar: scales primary side by excess probability of success above 0.50
+    p_meta = oos_predictions["prob_long"].to_numpy(dtype=np.float64)
+    s_ml = primary_side * np.clip(2.0 * p_meta - 1.0, 0.0, 1.0)
+
+    # 2) Wavelet pillar: pullback distance reinforced by macro A4/D4 energy dominance
+    wav_raw = -0.60 * wav_res + 0.30 * feat["wav_low_to_high_energy"].to_numpy(dtype=np.float64)
     s_wav = np.tanh(wav_raw)
 
-    # 3) Technical pillar: oversold mean-reversion confirmation (centered RSI + short-horizon pullback)
+    # 3) Technical pillar: oversold mean-reversion confirmation (centered RSI + 3-bar pullback)
     tech_raw = -0.75 * feat["rsi_14_centered"].to_numpy(dtype=np.float64) - 0.25 * feat[
         "ret_3_volnorm"
     ].to_numpy(dtype=np.float64)
     s_tech = np.tanh(tech_raw)
 
-    # 4) Support / Resistance pillar: classic S/R location value — favor entries near support,
-    #    avoid chasing directly into resistance
+    # 4) Support / Resistance pillar: favor entries near channel support, penalize chasing resistance
     donchian_20 = feat["donchian_pos_20"].to_numpy(dtype=np.float64)
     vwap_dist = feat["dist_to_vwap_20_atr"].to_numpy(dtype=np.float64)
-    s_sr = np.tanh(1.1 * (0.5 - donchian_20) - 0.20 * vwap_dist)
+    s_sr = np.tanh(1.0 * (0.5 - donchian_20) - 0.20 * vwap_dist)
 
     composite = (
         c.weight_ml * s_ml
@@ -85,16 +86,20 @@ def compute_confluence_signals(
     entropy_gate = np.where(entropy <= c.max_entropy_gate, 1.0, 0.0)
     gated_score = composite * entropy_gate
 
-    # Regime-conditioned asymmetric execution: short only on extreme overbought breakdown
     position = np.where(
-        gated_score >= c.long_entry_threshold,
+        (p_meta >= c.meta_prob_long_gate) & (gated_score >= c.long_entry_threshold),
         1.0,
-        np.where(gated_score <= c.short_entry_threshold, -1.0, 0.0),
+        np.where(
+            (p_meta >= c.meta_prob_short_gate) & (gated_score <= c.short_entry_threshold),
+            -1.0,
+            0.0,
+        ),
     )
 
     return pd.DataFrame(
         {
-            "prob_long": oos_predictions["prob_long"].to_numpy(dtype=np.float64),
+            "prob_meta": p_meta,
+            "primary_side": primary_side,
             "s_ml": s_ml,
             "s_wavelet": s_wav,
             "s_technical": s_tech,

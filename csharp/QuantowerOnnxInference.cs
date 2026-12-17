@@ -47,6 +47,8 @@ namespace QuantWavelet.Quantower
         private readonly double _wWavelet;
         private readonly double _wTech;
         private readonly double _wSr;
+        private readonly double _metaProbLongGate;
+        private readonly double _metaProbShortGate;
         private readonly double _longEntryThreshold;
         private readonly double _shortEntryThreshold;
         private readonly double _maxEntropyGate;
@@ -75,6 +77,8 @@ namespace QuantWavelet.Quantower
             _wWavelet = cw.GetProperty("weight_wavelet").GetDouble();
             _wTech = cw.GetProperty("weight_technical").GetDouble();
             _wSr = cw.GetProperty("weight_sr").GetDouble();
+            _metaProbLongGate = cw.GetProperty("meta_prob_long_gate").GetDouble();
+            _metaProbShortGate = cw.GetProperty("meta_prob_short_gate").GetDouble();
             _longEntryThreshold = cw.GetProperty("long_entry_threshold").GetDouble();
             _shortEntryThreshold = cw.GetProperty("short_entry_threshold").GetDouble();
             _maxEntropyGate = cw.GetProperty("max_entropy_gate").GetDouble();
@@ -138,26 +142,28 @@ namespace QuantWavelet.Quantower
             double donchianPos20,
             double distToVwap20Atr)
         {
-            var (pShort, pLong) = PredictProbabilities(featureVector);
+            var (pReject, pApprove) = PredictProbabilities(featureVector);
 
-            double sMl = 2.0 * pLong - 1.0;
-            double sWav = Math.Tanh(-0.60 * wavResidualZ + 0.35 * wavLowToHighEnergy);
+            // Primary wavelet pullback side: +1 when price dips below causal SWT fair value, -1 above
+            double primarySide = wavResidualZ < 0.0 ? 1.0 : (wavResidualZ > 0.0 ? -1.0 : 0.0);
+            double sMl = primarySide * Math.Clamp(2.0 * pApprove - 1.0, 0.0, 1.0);
+            double sWav = Math.Tanh(-0.60 * wavResidualZ + 0.30 * wavLowToHighEnergy);
             double sTech = Math.Tanh(-0.75 * rsi14Centered - 0.25 * ret3VolNorm);
-            double sSr = Math.Tanh(1.10 * (0.50 - donchianPos20) - 0.20 * distToVwap20Atr);
+            double sSr = Math.Tanh(1.00 * (0.50 - donchianPos20) - 0.20 * distToVwap20Atr);
 
             bool blocked = wavShannonEntropy > _maxEntropyGate;
             double score = blocked
                 ? 0.0
                 : (_wMl * sMl + _wWavelet * sWav + _wTech * sTech + _wSr * sSr);
 
-            int targetPos = score >= _longEntryThreshold
+            int targetPos = (pApprove >= _metaProbLongGate && score >= _longEntryThreshold)
                 ? 1
-                : (score <= _shortEntryThreshold ? -1 : 0);
+                : ((pApprove >= _metaProbShortGate && score <= _shortEntryThreshold) ? -1 : 0);
 
             return new ConfluenceDecision
             {
-                ProbShort = pShort,
-                ProbLong = pLong,
+                ProbShort = pReject,
+                ProbLong = pApprove,
                 ConfluenceScore = score,
                 TargetPosition = targetPos,
                 EntropyGateBlocked = blocked

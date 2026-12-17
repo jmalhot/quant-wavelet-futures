@@ -27,38 +27,44 @@ One of the most valuable audits in this repository proves what happens when wave
 
 | Method | Out-of-Sample ROC-AUC | Reality Check |
 | :--- | :---: | :--- |
-| Naive Full-Series Wavelet Denoising | **0.760** | **FAKE (+0.245 inflation from future-bar leakage)** |
-| Strictly Causal Rolling Wavelet Pipeline (Ours) | **0.515** | **HONEST (0.0 bit-exact future leakage verified)** |
+| Naive Full-Series Wavelet Denoising | **0.729** | **FAKE (+0.237 inflation from future-bar leakage)** |
+| Strictly Causal Meta-Labeled Pipeline (Purged CV / Walk-Forward) | **0.548 / 0.541** | **HONEST (0.0 bit-exact future leakage verified; Rank IC `+0.069`)** |
 
-If a developer had delivered the naive `0.760 AUC` model, it would have looked extraordinary on paper and lost money live. By mathematically proving **zero look-ahead bias** (`0.0` delta when future bars are corrupted), we ensure every decision is grounded in real deployable edge.
+If a developer had delivered the naive `0.729 AUC` model, it would have looked extraordinary on paper and lost money live. By mathematically proving **zero look-ahead bias** (`0.0` delta when future bars are corrupted), we ensure every decision is grounded in real deployable edge.
 
 ### B. Signal Reconstruction Integrity (IDWT / ISWT Audit)
 Before trusting denoised inputs, we verified that decomposing a real `ES=F` futures series into wavelets and reconstructing it back (`DWT → IDWT` and `SWT → ISWT`) preserves the original signal to near-exact computer precision:
 - **57 / 57 automated round-trip tests passed** across 5 wavelet families, 2 boundary modes, and even/odd/prime signal lengths.
 - Worst `float64` reconstruction error: **`8.59 × 10⁻¹⁰`** (well below the `1.0 × 10⁻⁹` production gate).
 
-### C. Honest Assessment of Signal Quality & Confluence Role
-On **public daily OHLCV bars alone** (without proprietary intraday order flow, DOM liquidity, or tick delta), standalone machine learning directional accuracy hovers near **50–54%**, with strongest performance in **High-Volatility (`53.8%`)** and **Sideways (`53.4%`)** regimes.
+### C. Honest Assessment of Signal Quality & Meta-Labeled Confluence Role
+Instead of forcing the ML model to blindly guess every day's market direction, we separate **trade direction** (when `ES=F` pulls back away from its causal wavelet fair-value curve) from **trade approval / sizing** (a **Meta-Labeling** ML model predicting `P(this trade succeeds)`).
+
+On real `ES=F` out-of-sample data (2021–2026), this delivers consistent, honest edge:
+- **Purged 5-Fold CV:** `0.5484` ROC-AUC (`54.2%` accuracy, `0` label overlaps)
+- **8-Fold Expanding Walk-Forward:** `0.5413` ROC-AUC (`54.5%` accuracy, **`+0.0693` Rank IC**), beating XGBoost (`0.5390`) and Logistic Regression (`0.5270`)
+- **Regime Consistency:** Above 50% ROC-AUC and accuracy across **every single Volatility & Trend regime** (`58%` AUC in High-Vol, `57%` AUC in Bear/Selloffs, `56%` AUC in Sideways markets)
+- **Cross-Instrument Generalization:** Trained strictly on `ES=F` and evaluated zero-shot on unseen Nasdaq-100 futures (`NQ=F`), maintaining positive `0.5151` OOS AUC.
 
 **Strategic Recommendation for the Trading System:**
-Do **not** deploy any public-bar ML model as a standalone "all-in" trading oracle. Instead, weight it as **one calibrated pillar inside a 4-pillar Confluence Engine**:
+Weight the calibrated ML Meta-Model as **the primary approval & sizing pillar (`50%`) inside a 4-pillar Confluence Engine**:
 
 | Pillar | Weight | Plain-English Role |
 | :--- | :---: | :--- |
-| **1. ML Model Probability (`ONNX`)** | **50%** | Learns non-linear combinations of wavelet spectrum, volatility regime, and price context |
+| **1. ML Meta-Model Probability (`ONNX`)** | **50%** | Filters out false wavelet setups & scales conviction based on multi-scale energy, regime, and price context |
 | **2. Wavelet Fair-Value & Energy** | **20%** | Measures pullback distance from the denoised SWT curve & whether macro energy dominates noise |
 | **3. Technical Momentum Exhaustion** | **15%** | Confirms short-term overextension (RSI + volatility-normalized returns) |
 | **4. Support / Resistance Proximity** | **15%** | Favors entries near structural channel support and penalizes chasing into resistance |
 | **Safety Gate: Wavelet Entropy** | **Hard Filter** | Automatically forces the strategy to **stay flat** when the market turns into broadband white noise |
 
 Under realistic `ES=F` execution assumptions (1-bar execution delay, 1 tick slippage per side = `$12.50`, plus `$2.25/side` CME commission), this out-of-sample confluence framework achieved:
-- **+14.73% net OOS return** while being invested only **35.0% of the time** (staying mostly in cash during choppy/adverse periods)
-- **-13.08% maximum drawdown** (roughly half the drawdown of holding `ES=F` through the 2022 bear market)
-- **1.09 Profit Factor** across 327 realistic out-of-sample trades
+- **+19.64% net OOS return** while being invested only **20.1% of the time** (staying mostly in cash during choppy/adverse periods)
+- **-11.11% maximum drawdown** (less than half the drawdown of holding `ES=F` through the 2022 bear market)
+- **0.41 Sharpe Ratio** and **1.19 Profit Factor** across 241 realistic out-of-sample trades
 
 ### D. Production Readiness for C#/.NET Quantower
-- **Python ↔ ONNX Runtime Parity:** Verified `max_abs_diff = 8.82 × 10⁻⁸` (**100.00% identical predictions** across all 1,369 out-of-sample bars).
-- **Live Speed:** **6.9 microseconds median** (`7.8 µs` p99) per bar close — over **100× faster** than needed for intraday futures execution.
+- **Python ↔ ONNX Runtime Parity:** Verified `max_abs_diff = 8.77 × 10⁻⁸` (**100.00% identical predictions** across all 1,377 out-of-sample bars).
+- **Live Speed:** **5.6 microseconds median** (`8.8 µs` p99) per bar close — over **100× faster** than needed for intraday futures execution.
 
 ---
 

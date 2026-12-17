@@ -25,23 +25,23 @@ CME Futures Feed (ES=F, NQ=F — Daily & 15m Intraday)
         │
         ▼
 [3. Causal Features & Labeling]  features/builder.py  &  labeling/triple_barrier.py
-   • 36 strictly scale-invariant features (wavelet, technical, S/R, regime)
+   • 22 strictly stationary, scale-invariant features (12 wavelet/CWT + 10 tech/S&R/regime)
    • Future-perturbation proof: corrupting bars t > t0 yields 0.0 max delta at t <= t0
    • Dynamic volatility-scaled Triple Barrier labels (±1.5σ, H=10) + exact exit timestamp t1
-   • Meta-Labeling & López de Prado concurrent sample uniqueness weights
+   • López de Prado Meta-Labeling (primary wavelet pullback side) + sample uniqueness weights
         │
         ▼
 [4. Leak-Free Validation & Confluence]  validation/  &  modeling/
-   • Purged 5-Fold CV (+2% embargo) & Expanding Walk-Forward (8 OOS folds, 0 label overlaps)
-   • Causal vs. Leaky Wavelet ablation (+0.245 fake AUC inflation exposed)
-   • LightGBM vs. XGBoost vs. L2 Logistic + Feature Group Ablation + ES→NQ transfer
-   • 4-Pillar Confluence Engine + Wavelet Entropy Gate + Cost-Adjusted Futures Backtester
+   • Purged 5-Fold CV (+2% embargo, 0.548 AUC) & Walk-Forward (8 folds, 0.541 AUC, +0.069 IC)
+   • Causal vs. Leaky Wavelet ablation (+0.237 fake AUC inflation exposed)
+   • LightGBM vs. XGBoost vs. L2 Logistic + Feature Ablation + ES→NQ zero-shot transfer (0.515 AUC)
+   • 4-Pillar Meta-Labeled Confluence + Wavelet Entropy Gate + Cost-Adjusted Futures Backtester
         │
         ▼
 [5. Production Handoff]  export/onnx_export.py  &  csharp/QuantowerOnnxInference.cs
    • ONNX Opset 15 with zipmap=False (flat float32[batch, 2] probability tensor)
    • Python ↔ ONNX Runtime parity verified (< 1e-7 abs diff, 100% label agreement)
-   • 6.9 µs median single-bar latency + model_contract.json + golden_vectors.json
+   • 5.6 µs median single-bar latency + model_contract.json + golden_vectors.json
 ```
 
 ---
@@ -63,7 +63,7 @@ CME Futures Feed (ES=F, NQ=F — Daily & 15m Intraday)
 
 ### Q4: How do you mathematically guarantee zero look-ahead bias?
 Two automated gates run in both `pytest` (`tests/test_leakage_and_features.py`, `tests/test_labeling_and_cv.py`) and `scripts/run_pipeline.py`:
-1. **Future-Perturbation Invariance (`run_causal_perturbation_audit`):** Randomly multiplies all OHLCV rows strictly after cutoff $t_0$ by `1.8x–3.5x` and volume by `10x`, rebuilds all 36 features, and asserts `max(|F_base[:t0+1] - F_perturbed[:t0+1]|) == 0.0`.
+1. **Future-Perturbation Invariance (`run_causal_perturbation_audit`):** Randomly multiplies all OHLCV rows strictly after cutoff $t_0$ by `1.8x–3.5x` and volume by `10x`, rebuilds all 22 features, and asserts `max(|F_base[:t0+1] - F_perturbed[:t0+1]|) == 0.0`.
 2. **Temporal Purge & Embargo Proof (`run_purge_overlap_audit`):** Using exact Triple Barrier exit timestamps `t1`, verifies `overlapping_pairs_found == 0` between every training interval `[t0, t1]` and test interval `[t0, t1]` across both `PurgedKFold` and `WalkForwardSplitter`.
 
 ### Q5: Why `zipmap=False` during LightGBM → ONNX conversion, and how do you prevent Python/C# drift?

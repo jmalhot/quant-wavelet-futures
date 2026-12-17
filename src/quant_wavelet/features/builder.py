@@ -31,10 +31,8 @@ from quant_wavelet.wavelets.transforms import (
 
 FEATURE_GROUPS: dict[str, list[str]] = {
     "wavelet": [
-        "wav_denoised_slope_1",
-        "wav_denoised_slope_3",
-        "wav_denoised_curvature",
         "wav_residual_z",
+        "wav_denoised_slope_3",
         "wav_energy_d1",
         "wav_energy_d2",
         "wav_energy_d3",
@@ -47,32 +45,20 @@ FEATURE_GROUPS: dict[str, list[str]] = {
         "cwt_low_to_high_power",
     ],
     "technical": [
-        "ret_1_volnorm",
         "ret_3_volnorm",
-        "ret_5_volnorm",
         "ret_10_volnorm",
-        "ret_20_volnorm",
         "rsi_14_centered",
-        "macd_hist_z",
         "bb_pct_b",
-        "atr_pct_14",
-        "parkinson_vol_20",
         "vol_ratio_5_20",
-        "rel_volume_z_20",
     ],
     "sr": [
         "donchian_pos_20",
         "donchian_pos_60",
-        "dist_to_res_20_atr",
-        "dist_to_sup_20_atr",
         "dist_to_vwap_20_atr",
     ],
     "regime": [
         "vol_regime_pct_60",
         "variance_ratio_5_20",
-        "trend_strength_adx_proxy",
-        "dow_sin",
-        "dow_cos",
     ],
 }
 
@@ -183,10 +169,8 @@ def compute_causal_wavelet_features(
         cwt_ratio = float(np.log(low_freq_pow / high_freq_pow))
 
         feat_buf[end_idx] = [
-            slope_1,
-            slope_3,
-            curvature,
             residual_z,
+            slope_3,
             e_d1,
             e_d2,
             e_d3,

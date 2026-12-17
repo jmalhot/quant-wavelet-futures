@@ -51,8 +51,10 @@ class ConfluenceConfig:
     weight_wavelet: float = 0.20
     weight_technical: float = 0.15
     weight_sr: float = 0.15
-    long_entry_threshold: float = 0.10
-    short_entry_threshold: float = -0.28  # Asymmetric bar: higher conviction needed to short ES
+    meta_prob_long_gate: float = 0.50
+    meta_prob_short_gate: float = 0.52
+    long_entry_threshold: float = 0.12
+    short_entry_threshold: float = -0.25  # Asymmetric bar: higher conviction needed to short ES
     max_entropy_gate: float = 0.96
     point_value_usd: float = 50.0  # E-mini S&P 500 (ES) = $50/point
     tick_size: float = 0.25

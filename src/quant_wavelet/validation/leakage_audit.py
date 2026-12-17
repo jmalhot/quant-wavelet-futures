@@ -160,23 +160,17 @@ def run_causal_vs_leaky_wavelet_ablation(
         ),
         index=df.index,
     )
+    causal_cols = [
+        "wav_residual_z",
+        "wav_denoised_slope_3",
+    ]
     leaky_df = pd.DataFrame(
         {
-            "leaky_wav_slope_1": leaky_den.diff(1) / ewm_vol,
-            "leaky_wav_slope_3": leaky_den.diff(3) / (ewm_vol * np.sqrt(3.0)),
-            "leaky_wav_curvature": (leaky_den - 2.0 * leaky_den.shift(1) + leaky_den.shift(2))
-            / ewm_vol,
             "leaky_wav_residual_z": (log_px - leaky_den) / ewm_vol,
+            "leaky_wav_slope_3": leaky_den.diff(3) / (ewm_vol * np.sqrt(3.0)),
         },
         index=df.index,
     )
-
-    causal_cols = [
-        "wav_denoised_slope_1",
-        "wav_denoised_slope_3",
-        "wav_denoised_curvature",
-        "wav_residual_z",
-    ]
     valid_idx = (
         causal_features[causal_cols]
         .dropna()

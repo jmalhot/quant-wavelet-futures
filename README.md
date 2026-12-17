@@ -14,12 +14,13 @@ An institutional-grade **Quantitative Machine Learning & Multi-Resolution Wavele
 | Engineering Dimension | Implementation | Verified Result |
 | :--- | :--- | :--- |
 | **Wavelet Round-Trip Integrity** | 57-case DWT/IDWT & SWT/ISWT matrix (`haar`, `db4`, `sym4`, `coif2`, `bior3.3`; lengths `{64, 127, 256, 509}`) | **57 / 57 PASS** — worst float64 $L_\infty = \mathbf{8.59 \times 10^{-10}}$ (Parseval verified) |
-| **Zero Look-Ahead Proof** | Automated future-perturbation invariance test (corrupting all OHLCV bars $t > t_0$) | **PASS** — **`0.0`** max delta across all **36** features for $t \le t_0$ |
-| **Non-Causal Wavelet Trap Audit** | Causal rolling-window SWT/DWT vs. naive full-series wavelet denoising | Exposes **`+0.2446` fake AUC inflation** (`0.760` leaky vs. `0.515` honest) |
+| **Zero Look-Ahead Proof** | Automated future-perturbation invariance test (corrupting all OHLCV bars $t > t_0$) | **PASS** — **`0.0`** max delta across all **22** stationary causal features for $t \le t_0$ |
+| **Non-Causal Wavelet Trap Audit** | Causal rolling-window SWT/DWT vs. naive full-series wavelet denoising | Exposes **`+0.2374` fake AUC inflation** (`0.729` leaky vs. `0.492` raw causal) |
 | **Financial ML Labeling** | López de Prado **Triple Barrier Method** ($\pm 1.5\sigma$, $H=10$) + **Meta-Labeling** + sample uniqueness weights | **2,244** labeled events with exact exit timestamp `t1` tracking |
-| **Leak-Free Out-of-Sample CV** | **Purged 5-Fold CV (+2% embargo)** & **8-Fold Expanding Walk-Forward** | **0 overlapping** `[t0, t1]` train/test label spans across all folds |
-| **Confluence Futures Backtest** | 4-pillar score (ML + Wavelet + Tech + S/R) + Shannon Entropy Gate + 1-bar execution lag + slippage/commissions | **+14.73% OOS return**, **-13.08% MaxDD** (vs. ~-25% ES 2022 DD), **35.0%** market exposure |
-| **C#/.NET ONNX Handoff** | `onnxmltools` Opset 15 (`zipmap=False` flat `float32[batch, 2]`) + `QuantowerOnnxInference.cs` | **PASS** — `8.82e-08` max abs diff, **100.0%** label parity, **6.9 µs** median latency |
+| **Leak-Free Out-of-Sample CV** | **Purged 5-Fold CV (+2% embargo)** & **8-Fold Expanding Walk-Forward** | **Purged AUC `0.5484`**, **Walk-Forward AUC `0.5413`**, **Acc `54.47%`**, **IC `+0.0693`** (**0** label overlaps) |
+| **Feature Ablation & Cross-Asset** | Wavelet-Only vs. Tech/S&R-Only vs. Combined + Zero-Shot `ES=F → NQ=F` transfer | Monotonic gain (**`0.5306` → `0.5397` → `0.5413`**); **7 of top 12** features are Wavelet/CWT; **`NQ=F` OOS AUC `0.5151`** |
+| **Confluence Futures Backtest** | Meta-Labeled 4-pillar score (ML + Wavelet + Tech + S/R) + Shannon Entropy Gate + 1-bar lag + slippage/commissions | **+19.64% OOS return**, **Sharpe `0.41`**, **-11.11% MaxDD**, **PF `1.19`** (**20.1%** market exposure) |
+| **C#/.NET ONNX Handoff** | `onnxmltools` Opset 15 (`zipmap=False` flat `float32[batch, 2]`) + `QuantowerOnnxInference.cs` | **PASS** — `8.77e-08` max abs diff, **100.0%** label parity, **5.6 µs** median latency |
 | **Automated Verification** | `pytest` unit + property + numerical parity test suite + GitHub Actions CI | **64 / 64 tests PASS** |
 
 ---
@@ -42,7 +43,7 @@ Constructs path-dependent profit-take ($+1.5\sigma$), stop-loss ($-1.5\sigma$), 
 ![Triple Barrier Method Labeling on ES=F](docs/images/triple_barrier_labels.png)
 
 ### 4. Out-of-Sample Walk-Forward Equity, Leakage Trap Audit, Feature Importance & Regime Robustness
-Demonstrates: (1) cost- and slippage-adjusted strictly OOS confluence equity across 2021–2026; (2) empirical proof of how naive non-causal wavelets hallucinate `0.760 AUC`; (3) Wavelet/CWT features (`wav_energy_d2`, `wav_energy_d4`, `wav_residual_z`, `wav_energy_d3`, `cwt_low_to_high_power`) contributing top gain alongside microstructure & S/R features; and (4) performance breakdown across Volatility & Trend market regimes.
+Demonstrates: (1) cost- and slippage-adjusted strictly OOS Meta-Labeled confluence equity across 2021–2026 (`+19.64%`, `-11.1%` MaxDD, `1.19` PF); (2) honest Purged CV (`0.548`) & Walk-Forward (`0.541`) vs. the naive non-causal wavelet leakage trap (`0.729`); (3) **7 of the Top 12 features** driven by causal SWT/CWT signals (`wav_residual_z` #1, `cwt_low_to_high_power` #2, `wav_noise_to_vol_ratio`, `wav_shannon_entropy`, `wav_denoised_slope_3`, `wav_low_to_high_energy`, `wav_energy_d4`); and (4) **above-50% OOS ROC-AUC and accuracy across all 6 Volatility & Trend market regimes**.
 
 ![Walk-Forward OOS Validation, Leakage Audit, and Regime Robustness](docs/images/oos_validation_and_regimes.png)
 
@@ -56,7 +57,7 @@ Demonstrates: (1) cost- and slippage-adjusted strictly OOS confluence equity acr
 | **DWT, SWT/MODWT, CWT & MRA Decomposition** | [`src/quant_wavelet/wavelets/transforms.py`](src/quant_wavelet/wavelets/transforms.py) |
 | **Strictly Causal Denoising & Wavelet Family/Level Selection** (VisuShrink, BayesShrink, SureShrink) | [`src/quant_wavelet/wavelets/denoising.py`](src/quant_wavelet/wavelets/denoising.py) |
 | **IDWT / ISWT Round-Trip Integrity & Error Tolerance Docs** | [`src/quant_wavelet/wavelets/verification.py`](src/quant_wavelet/wavelets/verification.py), [`docs/IDWT_VERIFICATION_REPORT.md`](docs/IDWT_VERIFICATION_REPORT.md) |
-| **Scale-Invariant Causal Feature Engineering** (36 features across 4 groups) | [`src/quant_wavelet/features/builder.py`](src/quant_wavelet/features/builder.py) |
+| **Scale-Invariant Causal Feature Engineering** (22 stationary features across 4 groups) | [`src/quant_wavelet/features/builder.py`](src/quant_wavelet/features/builder.py) |
 | **Triple Barrier Method, Meta-Labeling & Sample Uniqueness** | [`src/quant_wavelet/labeling/triple_barrier.py`](src/quant_wavelet/labeling/triple_barrier.py) |
 | **Purged K-Fold (+Embargo), Walk-Forward CV, Leakage & Regime Audits** | [`src/quant_wavelet/validation/cv.py`](src/quant_wavelet/validation/cv.py), [`src/quant_wavelet/validation/leakage_audit.py`](src/quant_wavelet/validation/leakage_audit.py), [`src/quant_wavelet/validation/regimes.py`](src/quant_wavelet/validation/regimes.py) |
 | **Model Training, Ablations & 4-Pillar Confluence Strategy** | [`src/quant_wavelet/modeling/trainer.py`](src/quant_wavelet/modeling/trainer.py), [`src/quant_wavelet/modeling/confluence.py`](src/quant_wavelet/modeling/confluence.py) |

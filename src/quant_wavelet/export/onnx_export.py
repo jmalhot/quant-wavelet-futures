@@ -144,7 +144,10 @@ def export_lgbm_to_onnx(
             "label_tensor_name": output_names[0],
             "probabilities_tensor_name": output_names[1],
             "probabilities_shape": ["batch_size", 2],
-            "class_index_mapping": {"0": "short_or_down (-1)", "1": "long_or_up (+1)"},
+            "class_index_mapping": {
+                "0": "filter_out / skip primary signal (0)",
+                "1": "approve primary wavelet signal (1)",
+            },
             "zipmap_disabled": True,
         },
         "feature_order": feature_names,
